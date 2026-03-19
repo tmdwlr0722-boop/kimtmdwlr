@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BulkMeal — 7일 벌크업 식단 자동화</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --green: #1D9E75; --green-dark: #0F6E56; --green-light: #EAF3DE;
+    --green-text: #27500A; --green-mid: #3B6D11;
+    --bg: #ffffff; --bg2: #f6f6f4; --bg3: #efefec;
+    --text: #1a1a1a; --text2: #6b6b6b; --text3: #999;
+    --border: rgba(0,0,0,0.12); --border2: rgba(0,0,0,0.22);
+    --radius: 10px; --radius-lg: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1c; --bg2: #252525; --bg3: #2e2e2e;
+      --text: #f0f0ee; --text2: #a0a0a0; --text3: #666;
+      --border: rgba(255,255,255,0.1); --border2: rgba(255,255,255,0.2);
+      --green-light: #0d2e1f; --green-text: #9FE1CB; --green-mid: #5DCAA5;
+    }
+  }
+  html { font-size: 16px; }
+  body { font-family: -apple-system, 'Pretendard', 'Apple SD Gothic Neo', sans-serif; background: var(--bg3); color: var(--text); min-height: 100vh; }
+
+  .shell { max-width: 520px; margin: 0 auto; background: var(--bg); min-height: 100vh; padding: 0; }
+  .inner { padding: 1.5rem 1.25rem 5rem; }
+
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* NAV */
+  .nav { display: flex; align-items: center; gap: 10px; padding: 1rem 1.25rem; border-bottom: 0.5px solid var(--border); position: sticky; top: 0; background: var(--bg); z-index: 10; }
+  .nav-back { background: none; border: 0.5px solid var(--border2); border-radius: var(--radius); padding: 6px 14px; font-size: 13px; cursor: pointer; color: var(--text2); }
+  .nav-back:hover { background: var(--bg2); }
+  .nav-title { font-size: 15px; font-weight: 600; }
+  .nav-step { margin-left: auto; font-size: 12px; color: var(--text3); }
+
+  /* HERO */
+  .hero { padding: 3.5rem 1.25rem 2rem; }
+  .hero-badge { display: inline-block; background: var(--green-light); color: var(--green-mid); font-size: 11px; font-weight: 600; letter-spacing: 0.5px; padding: 5px 14px; border-radius: 20px; margin-bottom: 1.25rem; }
+  .hero h1 { font-size: 36px; font-weight: 700; line-height: 1.15; letter-spacing: -1.5px; margin-bottom: 0.75rem; color: var(--text); }
+  .hero h1 span { color: var(--green); }
+  .hero p { font-size: 15px; color: var(--text2); line-height: 1.65; margin-bottom: 2rem; }
+  .step-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 1rem; }
+  .step-item { background: var(--bg2); border-radius: var(--radius); padding: 1rem; text-align: center; }
+  .step-num { font-size: 20px; font-weight: 700; color: var(--green); }
+  .step-lbl { font-size: 12px; color: var(--text2); margin-top: 4px; }
+
+  /* BUTTONS */
+  .btn-primary { display: block; width: 100%; background: var(--green); color: #fff; border: none; border-radius: var(--radius); padding: 15px; font-size: 15px; font-weight: 600; cursor: pointer; transition: background 0.15s; text-align: center; }
+  .btn-primary:hover { background: var(--green-dark); }
+  .btn-secondary { display: block; width: 100%; background: transparent; color: var(--text); border: 0.5px solid var(--border2); border-radius: var(--radius); padding: 13px; font-size: 14px; cursor: pointer; transition: all 0.15s; text-align: center; }
+  .btn-secondary:hover { background: var(--bg2); }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 1.5rem; }
+  .btn-row .btn-primary, .btn-row .btn-secondary { display: block; }
+
+  /* FORM */
+  .card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 1.25rem; margin-bottom: 1rem; }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .form-group { margin-bottom: 1.1rem; }
+  .form-group:last-child { margin-bottom: 0; }
+  .form-group label { display: block; font-size: 12px; color: var(--text2); font-weight: 600; letter-spacing: 0.3px; margin-bottom: 6px; }
+  .form-group input, .form-group select { width: 100%; border: 0.5px solid var(--border2); border-radius: var(--radius); padding: 11px 13px; font-size: 15px; background: var(--bg); color: var(--text); outline: none; -webkit-appearance: none; }
+  .form-group input:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(29,158,117,0.15); }
+
+  .segment { display: flex; gap: 5px; }
+  .seg-btn { flex: 1; padding: 9px 5px; border: 0.5px solid var(--border2); border-radius: var(--radius); font-size: 13px; font-weight: 500; cursor: pointer; text-align: center; background: var(--bg); color: var(--text2); transition: all 0.15s; }
+  .seg-btn.active { background: var(--green-light); border-color: var(--green); color: var(--green-text); font-weight: 600; }
+
+  /* RESULT */
+  .highlight-box { background: var(--green-light); border-radius: var(--radius-lg); padding: 1.25rem 1.5rem; margin-bottom: 1.25rem; }
+  .hl-label { font-size: 12px; color: var(--green-mid); font-weight: 600; letter-spacing: 0.3px; margin-bottom: 4px; }
+  .hl-val { font-size: 36px; font-weight: 700; color: var(--green-text); letter-spacing: -1.5px; line-height: 1; }
+  .hl-unit { font-size: 16px; font-weight: 500; }
+  .hl-sub { font-size: 12px; color: var(--green-mid); margin-top: 5px; }
+
+  .stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 1.5rem; }
+  .stat-card { background: var(--bg2); border-radius: var(--radius); padding: 1rem; }
+  .stat-label { font-size: 11px; color: var(--text3); font-weight: 600; letter-spacing: 0.3px; margin-bottom: 5px; }
+  .stat-value { font-size: 22px; font-weight: 700; letter-spacing: -0.5px; }
+  .stat-unit { font-size: 12px; color: var(--text3); font-weight: 400; }
+  .stat-card.green .stat-value { color: var(--green); }
+
+  .section-label { font-size: 11px; letter-spacing: 1.5px; color: var(--text3); text-transform: uppercase; font-weight: 600; margin-bottom: 0.75rem; }
+
+  /* MEAL CARDS */
+  .meal-card { border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 1rem 1.25rem; margin-bottom: 8px; background: var(--bg); }
+  .meal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .meal-type { font-size: 10px; letter-spacing: 1.2px; color: var(--text3); text-transform: uppercase; font-weight: 700; }
+  .meal-kcal { font-size: 13px; color: var(--text2); }
+  .meal-menu { font-size: 15px; font-weight: 600; margin-bottom: 8px; color: var(--text); }
+  .meal-macros { display: flex; gap: 12px; }
+  .meal-macro { font-size: 12px; color: var(--text2); }
+  .meal-macro strong { color: var(--text); font-weight: 600; }
+
+  /* DAY TABS */
+  .day-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 1.25rem; scrollbar-width: none; -ms-overflow-style: none; }
+  .day-tabs::-webkit-scrollbar { display: none; }
+  .day-tab { flex-shrink: 0; padding: 7px 16px; border: 0.5px solid var(--border2); border-radius: 20px; font-size: 13px; font-weight: 500; cursor: pointer; background: var(--bg); color: var(--text2); transition: all 0.15s; }
+  .day-tab.active { background: var(--green); border-color: var(--green); color: #fff; }
+
+  /* ORDER */
+  .order-summary { border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 1.25rem; margin-bottom: 1rem; }
+  .order-row { display: flex; justify-content: space-between; font-size: 14px; padding: 9px 0; border-bottom: 0.5px solid var(--border); }
+  .order-row:last-child { border: none; font-weight: 700; font-size: 15px; padding-top: 12px; }
+  .order-label { color: var(--text2); }
+  .order-total-val { color: var(--green); }
+
+  .vendor-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 15px 18px; border: 0.5px solid var(--border); border-radius: var(--radius-lg); margin-bottom: 8px; cursor: pointer; background: var(--bg); font-size: 14px; transition: all 0.15s; text-align: left; }
+  .vendor-btn:hover { border-color: var(--green); background: var(--green-light); }
+  .vendor-name { font-weight: 600; color: var(--text); margin-bottom: 2px; }
+  .vendor-tag { font-size: 12px; color: var(--text2); }
+  .vendor-arrow { color: var(--text3); font-size: 18px; }
+
+  .divider { height: 0.5px; background: var(--border); margin: 1.25rem 0; }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- HOME -->
+  <div class="page active" id="page-home">
+    <div class="hero">
+      <div class="hero-badge">벌크업 식단 자동화</div>
+      <h1>일주일치 식사를<br><span>자동으로</span> 주문하세요</h1>
+      <p>신체 정보만 입력하면 칼로리 계산부터<br>7일 밀프렙 주문까지 3번의 클릭으로 완료됩니다.</p>
+      <button class="btn-primary" onclick="go('page-input')">내 벌크업 식단 만들기 →</button>
+      <div class="step-row">
+        <div class="step-item"><div class="step-num">01</div><div class="step-lbl">정보 입력</div></div>
+        <div class="step-item"><div class="step-num">02</div><div class="step-lbl">식단 자동 생성</div></div>
+        <div class="step-item"><div class="step-num">03</div><div class="step-lbl">바로 주문</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- INPUT -->
+  <div class="page" id="page-input">
+    <div class="nav">
+      <button class="nav-back" onclick="go('page-home')">← 홈</button>
+      <span class="nav-title">신체 정보 입력</span>
+      <span class="nav-step">1 / 3</span>
+    </div>
+    <div class="inner">
+      <div class="card">
+        <div class="form-row">
+          <div class="form-group">
+            <label>성별</label>
+            <div class="segment">
+              <div class="seg-btn active" id="seg-male" onclick="selectGender('male')">남성</div>
+              <div class="seg-btn" id="seg-female" onclick="selectGender('female')">여성</div>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>나이</label>
+            <input type="number" id="age" value="25" min="15" max="80">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>키 (cm)</label>
+            <input type="number" id="height" value="175" min="140" max="220">
+          </div>
+          <div class="form-group">
+            <label>체중 (kg)</label>
+            <input type="number" id="weight" value="70" min="40" max="200">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>활동 수준</label>
+          <div class="segment">
+            <div class="seg-btn" id="seg-low" onclick="selectActivity('low')">낮음</div>
+            <div class="seg-btn active" id="seg-medium" onclick="selectActivity('medium')">보통</div>
+            <div class="seg-btn" id="seg-high" onclick="selectActivity('high')">높음</div>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>벌크업 강도</label>
+          <div class="segment">
+            <div class="seg-btn active" id="seg-lean" onclick="selectSurplus('lean')">린 벌크 +300kcal</div>
+            <div class="seg-btn" id="seg-dirty" onclick="selectSurplus('dirty')">더티 벌크 +500kcal</div>
+          </div>
+        </div>
+      </div>
+      <button class="btn-primary" onclick="calculate()">칼로리 계산하기 →</button>
+    </div>
+  </div>
+
+  <!-- RESULT -->
+  <div class="page" id="page-result">
+    <div class="nav">
+      <button class="nav-back" onclick="go('page-input')">← 수정</button>
+      <span class="nav-title">오늘의 식단 목표</span>
+      <span class="nav-step">2 / 3</span>
+    </div>
+    <div class="inner">
+      <div class="highlight-box">
+        <div class="hl-label">하루 목표 칼로리</div>
+        <div class="hl-val"><span id="r-calories">2,800</span> <span class="hl-unit">kcal</span></div>
+        <div class="hl-sub">TDEE + 벌크업 서플러스</div>
+      </div>
+      <div class="stat-grid">
+        <div class="stat-card"><div class="stat-label">탄수화물</div><div class="stat-value" id="r-carbs">280<span class="stat-unit">g</span></div></div>
+        <div class="stat-card green"><div class="stat-label">단백질</div><div class="stat-value" id="r-protein">280<span class="stat-unit">g</span></div></div>
+        <div class="stat-card"><div class="stat-label">지방</div><div class="stat-value" id="r-fat">62<span class="stat-unit">g</span></div></div>
+      </div>
+      <div class="section-label">끼니별 식단</div>
+      <div id="meal-list"></div>
+      <div class="btn-row">
+        <button class="btn-secondary" onclick="go('page-weekly')">주간 플랜 보기</button>
+        <button class="btn-primary" onclick="go('page-order')">주문하기 →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WEEKLY -->
+  <div class="page" id="page-weekly">
+    <div class="nav">
+      <button class="nav-back" onclick="go('page-result')">← 오늘 식단</button>
+      <span class="nav-title">7일 식단 플랜</span>
+      <span class="nav-step">2 / 3</span>
+    </div>
+    <div class="inner">
+      <div class="day-tabs" id="day-tabs"></div>
+      <div id="weekly-meals"></div>
+      <button class="btn-primary" onclick="go('page-order')">밀프렙 주문하기 →</button>
+    </div>
+  </div>
+
+  <!-- ORDER -->
+  <div class="page" id="page-order">
+    <div class="nav">
+      <button class="nav-back" onclick="go('page-result')">← 식단</button>
+      <span class="nav-title">밀프렙 주문</span>
+      <span class="nav-step">3 / 3</span>
+    </div>
+    <div class="inner">
+      <div class="order-summary">
+        <div class="order-row"><span class="order-label">총 식사 수</span><span>28식</span></div>
+        <div class="order-row"><span class="order-label">구성</span><span>4끼 × 7일</span></div>
+        <div class="order-row"><span class="order-label">하루 칼로리</span><span id="o-cal">2,800 kcal</span></div>
+        <div class="order-row"><span class="order-label">예상 금액</span><span class="order-total-val" id="o-price">약 154,000원</span></div>
+      </div>
+      <div class="section-label">구매처 선택</div>
+      <button class="vendor-btn" onclick="window.open('https://www.coupang.com/np/search?q=닭가슴살+밀프렙+도시락','_blank')">
+        <div><div class="vendor-name">쿠팡</div><div class="vendor-tag">로켓배송 · 내일 도착</div></div>
+        <span class="vendor-arrow">→</span>
+      </button>
+      <button class="vendor-btn" onclick="window.open('https://search.shopping.naver.com/search/all?query=밀프렙+도시락+7일','_blank')">
+        <div><div class="vendor-name">네이버 쇼핑</div><div class="vendor-tag">가격 비교 · 최저가 검색</div></div>
+        <span class="vendor-arrow">→</span>
+      </button>
+      <button class="vendor-btn" onclick="window.open('https://www.mealbox.co.kr','_blank')">
+        <div><div class="vendor-name">밀박스</div><div class="vendor-tag">밀프렙 전문 · 칼로리 표기</div></div>
+        <span class="vendor-arrow">→</span>
+      </button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let state = { gender: 'male', activity: 'medium', surplus: 'lean', calories: 0, carbs: 0, protein: 0, fat: 0 };
+
+function go(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  window.scrollTo(0,0);
+}
+
+function selectGender(g) {
+  state.gender = g;
+  document.getElementById('seg-male').classList.toggle('active', g==='male');
+  document.getElementById('seg-female').classList.toggle('active', g==='female');
+}
+function selectActivity(a) {
+  state.activity = a;
+  ['low','medium','high'].forEach(x => document.getElementById('seg-'+x).classList.toggle('active', x===a));
+}
+function selectSurplus(s) {
+  state.surplus = s;
+  document.getElementById('seg-lean').classList.toggle('active', s==='lean');
+  document.getElementById('seg-dirty').classList.toggle('active', s==='dirty');
+}
+
+function calculate() {
+  const w = +document.getElementById('weight').value || 70;
+  const h = +document.getElementById('height').value || 175;
+  const a = +document.getElementById('age').value || 25;
+  let bmr = state.gender === 'male' ? 10*w + 6.25*h - 5*a + 5 : 10*w + 6.25*h - 5*a - 161;
+  const mult = { low:1.2, medium:1.55, high:1.725 };
+  const total = Math.round(bmr * mult[state.activity] + (state.surplus==='lean' ? 300 : 500));
+  state.calories = total;
+  state.carbs = Math.round(total*0.4/4);
+  state.protein = Math.round(total*0.4/4);
+  state.fat = Math.round(total*0.2/9);
+
+  document.getElementById('r-calories').textContent = total.toLocaleString();
+  document.getElementById('r-carbs').innerHTML = state.carbs + '<span class="stat-unit">g</span>';
+  document.getElementById('r-protein').innerHTML = state.protein + '<span class="stat-unit">g</span>';
+  document.getElementById('r-fat').innerHTML = state.fat + '<span class="stat-unit">g</span>';
+  document.getElementById('o-cal').textContent = total.toLocaleString() + ' kcal';
+  document.getElementById('o-price').textContent = '약 ' + (28*5500).toLocaleString() + '원';
+
+  renderMeals(document.getElementById('meal-list'), 0);
+  renderWeekly();
+  go('page-result');
+}
+
+const FOOD = {
+  carbs: ['오트밀','현미밥','고구마','통밀빵','바나나','현미떡'],
+  protein: ['닭가슴살','계란 3개','소고기','단백질쉐이크','참치','두부','연어'],
+  fat: ['아몬드','아보카도','올리브오일','견과류'],
+  veg: ['브로콜리','샐러드','시금치','오이','파프리카']
+};
+const TYPE_KR = { breakfast:'아침', lunch:'점심', dinner:'저녁', snack:'간식' };
+const RATIOS = { breakfast:0.25, lunch:0.30, dinner:0.30, snack:0.15 };
+
+function genMeal(type, day) {
+  const r = RATIOS[type];
+  const seed = day*10 + {breakfast:0,lunch:1,dinner:2,snack:3}[type];
+  const pick = arr => arr[seed % arr.length];
+  const menu = type==='snack'
+    ? `${pick(FOOD.protein)} + ${pick(FOOD.fat)}`
+    : `${pick(FOOD.carbs)} + ${pick(FOOD.protein)} + ${pick(FOOD.veg)}`;
+  return {
+    type, menu,
+    calories: Math.round(state.calories*r),
+    protein: Math.round(state.protein*r),
+    carbs: Math.round(state.carbs*r),
+    fat: Math.round(state.fat*r)
+  };
+}
+
+function renderMeals(el, day) {
+  el.innerHTML = ['breakfast','lunch','dinner','snack'].map(t => {
+    const m = genMeal(t, day);
+    return `<div class="meal-card">
+      <div class="meal-header">
+        <span class="meal-type">${TYPE_KR[t]}</span>
+        <span class="meal-kcal">${m.calories} kcal</span>
+      </div>
+      <div class="meal-menu">${m.menu}</div>
+      <div class="meal-macros">
+        <span class="meal-macro">탄수 <strong>${m.carbs}g</strong></span>
+        <span class="meal-macro">단백질 <strong>${m.protein}g</strong></span>
+        <span class="meal-macro">지방 <strong>${m.fat}g</strong></span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderWeekly() {
+  const tabs = document.getElementById('day-tabs');
+  tabs.innerHTML = Array.from({length:7},(_,i)=>`<div class="day-tab ${i===0?'active':''}" id="tab-${i+1}" onclick="selectDay(${i+1})">Day ${i+1}</div>`).join('');
+  selectDay(1);
+}
+
+function selectDay(d) {
+  for(let i=1;i<=7;i++) document.getElementById('tab-'+i)?.classList.toggle('active', i===d);
+  renderMeals(document.getElementById('weekly-meals'), d-1);
+}
+</script>
+</body>
+</html>
